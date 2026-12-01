@@ -1,0 +1,48 @@
+name: lecture-demo
+
+services:
+  proxy:
+    image: nginx:1.31-alpine
+    ports:
+      - "80:80"
+    volumes:
+      - ./proxy/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      frontend:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
+    networks:
+      - edge
+      - app
+    restart: unless-stopped
+
+  frontend:
+    build: ./backend
+    # порты наружу НЕ публикуем — доступ только через proxy
+    networks:
+      - app
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+    restart: unless-stopped
+
+  backend:
+    build: ./backend
+    environment:
+      NODE_ENV: production
+    networks:
+      - app
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/health"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+    restart: unless-stopped
+
+networks:
+  edge:                 # сеть, где живёт только proxy
+  app:                  # внутренняя сеть для сервисов приложения
+    internal: true      # ни frontend, ни backend не выйдут в интернет
